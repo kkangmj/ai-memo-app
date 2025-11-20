@@ -1,6 +1,9 @@
 import { GoogleGenAI } from '@google/genai'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer'
+import type { Database } from '@/types/supabase'
+
+type MemoSummaryInsert = Database['public']['Tables']['memo_summaries']['Insert']
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' })
 
@@ -51,15 +54,20 @@ export async function POST(request: NextRequest) {
 
     const tokenCount = response.usageMetadata?.totalTokenCount || 0
     const supabase = getSupabaseServiceRoleClient()
-    const { data: insertResult, error: insertError } = await supabase
-      .from('memo_summaries')
-      .insert({
-        memo_id: memoId,
-        summary,
-        token_count: tokenCount,
-      })
+    const insertData: MemoSummaryInsert = {
+      memo_id: memoId,
+      summary,
+      token_count: tokenCount,
+    }
+    
+    // Supabase 타입 시스템 이슈로 인한 타입 단언 필요
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const { data: insertResult, error: insertError } = await (supabase
+      .from('memo_summaries') as any)
+      .insert(insertData)
       .select('id, created_at')
       .single()
+    /* eslint-enable @typescript-eslint/no-explicit-any */
 
     if (insertError) {
       console.error('요약을 Supabase에 저장하지 못했습니다.', insertError)
@@ -69,10 +77,11 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    type InsertResult = { id: string; created_at: string } | null
     return NextResponse.json({
       summary,
       tokenCount,
-      savedAt: insertResult?.created_at,
+      savedAt: (insertResult as InsertResult)?.created_at,
     })
   } catch (error) {
     console.error('Summarization error:', error)

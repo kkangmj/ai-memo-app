@@ -59,14 +59,16 @@ export default function MemoViewer({
     let isMounted = true
     setIsFetchingSavedSummary(true)
 
-    supabase
-      .from('memo_summaries')
-      .select('summary, created_at')
-      .eq('memo_id', memoId)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-      .then(({ data, error }) => {
+    ;(async () => {
+      try {
+        const { data, error } = await supabase
+          .from('memo_summaries')
+          .select('summary, created_at')
+          .eq('memo_id', memoId)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+
         if (!isMounted) return
 
         if (error) {
@@ -74,20 +76,21 @@ export default function MemoViewer({
           return
         }
 
-        if (data?.summary) {
-          setSummary(data.summary)
-          setSummaryUpdatedAt(data.created_at)
+        type SummaryData = { summary: string; created_at: string } | null
+        const summaryData = data as SummaryData
+        if (summaryData?.summary) {
+          setSummary(summaryData.summary)
+          setSummaryUpdatedAt(summaryData.created_at)
         }
-      })
-      .catch(error => {
+      } catch (error) {
         if (!isMounted) return
         console.error('저장된 요약 조회 중 오류가 발생했습니다.', error)
-      })
-      .finally(() => {
+      } finally {
         if (isMounted) {
           setIsFetchingSavedSummary(false)
         }
-      })
+      }
+    })()
 
     return () => {
       isMounted = false

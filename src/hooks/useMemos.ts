@@ -47,7 +47,9 @@ export const useMemos = () => {
           throw existingError
         }
 
-        existingIds = new Set(existingRows?.map(row => row.id))
+        type MemoRow = { id: string }
+        const rows = (existingRows as MemoRow[]) || []
+        existingIds = new Set(rows.map(row => row.id))
       }
 
       const memosToInsert = legacyMemos
@@ -70,7 +72,8 @@ export const useMemos = () => {
         }))
 
       if (memosToInsert.length > 0) {
-        const { error: insertError } = await supabase.from('memos').upsert(memosToInsert)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { error: insertError } = await (supabase.from('memos') as any).upsert(memosToInsert)
         if (insertError) {
           throw insertError
         }
@@ -148,20 +151,24 @@ export const useMemos = () => {
 
       setMemos(prev => [pendingMemo, ...prev])
 
-      supabase
-        .from('memos')
-        .insert({
-          id: pendingMemo.id,
-          title: pendingMemo.title,
-          content: pendingMemo.content,
-          category: pendingMemo.category,
-          tags: pendingMemo.tags,
-          created_at: pendingMemo.createdAt,
-          updated_at: pendingMemo.updatedAt,
-        })
-        .select('*')
-        .single()
-        .then(({ data, error }) => {
+      ;(async () => {
+        try {
+          /* eslint-disable @typescript-eslint/no-explicit-any */
+          const { data, error } = await (supabase
+            .from('memos') as any)
+            .insert({
+              id: pendingMemo.id,
+              title: pendingMemo.title,
+              content: pendingMemo.content,
+              category: pendingMemo.category,
+              tags: pendingMemo.tags,
+              created_at: pendingMemo.createdAt,
+              updated_at: pendingMemo.updatedAt,
+            })
+            .select('*')
+            .single()
+          /* eslint-enable @typescript-eslint/no-explicit-any */
+
           if (error) {
             console.error('메모 생성 실패:', error)
             setMemos(prev => prev.filter(memo => memo.id !== pendingMemo.id))
@@ -170,14 +177,15 @@ export const useMemos = () => {
           }
 
           if (data) {
-            const savedMemo = mapRowToMemo(data)
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const savedMemo = mapRowToMemo(data as any)
             setMemos(prev => prev.map(memo => (memo.id === savedMemo.id ? savedMemo : memo)))
           }
-        })
-        .catch(error => {
+        } catch (error) {
           console.error('메모 생성 중 예상치 못한 오류가 발생했습니다.', error)
           setMemos(prev => prev.filter(memo => memo.id !== pendingMemo.id))
-        })
+        }
+      })()
     },
     [supabase]
   )
@@ -196,19 +204,24 @@ export const useMemos = () => {
 
       setMemos(prev => prev.map(memo => (memo.id === id ? updatedMemo : memo)))
 
-      supabase
-        .from('memos')
-        .update({
-          title: updatedMemo.title,
-          content: updatedMemo.content,
-          category: updatedMemo.category,
-          tags: updatedMemo.tags,
-          updated_at: updatedMemo.updatedAt,
-        })
-        .eq('id', id)
-        .select('*')
-        .single()
-        .then(({ data, error }) => {
+      ;(async () => {
+        try {
+          const updateData = {
+            title: updatedMemo.title,
+            content: updatedMemo.content,
+            category: updatedMemo.category,
+            tags: updatedMemo.tags,
+            updated_at: updatedMemo.updatedAt,
+          }
+          /* eslint-disable @typescript-eslint/no-explicit-any */
+          const { data, error } = await (supabase
+            .from('memos') as any)
+            .update(updateData)
+            .eq('id', id)
+            .select('*')
+            .single()
+          /* eslint-enable @typescript-eslint/no-explicit-any */
+
           if (error) {
             console.error('메모 업데이트 실패:', error)
             setMemos(prev => prev.map(memo => (memo.id === id ? existingMemo : memo)))
@@ -218,14 +231,15 @@ export const useMemos = () => {
 
           if (data) {
             setMemos(prev =>
-              prev.map(memo => (memo.id === id ? mapRowToMemo(data) : memo))
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              prev.map(memo => (memo.id === id ? mapRowToMemo(data as any) : memo))
             )
           }
-        })
-        .catch(error => {
+        } catch (error) {
           console.error('메모 업데이트 중 예상치 못한 오류가 발생했습니다.', error)
           setMemos(prev => prev.map(memo => (memo.id === id ? existingMemo : memo)))
-        })
+        }
+      })()
     },
     [memos, supabase]
   )
@@ -238,11 +252,10 @@ export const useMemos = () => {
 
       setMemos(prev => prev.filter(memo => memo.id !== id))
 
-      supabase
-        .from('memos')
-        .delete()
-        .eq('id', id)
-        .then(({ error }) => {
+      ;(async () => {
+        try {
+          const { error } = await supabase.from('memos').delete().eq('id', id)
+
           if (error) {
             console.error('메모 삭제 실패:', error)
             setMemos(prev =>
@@ -253,15 +266,16 @@ export const useMemos = () => {
             )
             alert('메모 삭제에 실패했습니다. 다시 시도해주세요.')
           }
-        })
-        .catch(error => {
+        } catch (error) {
           console.error('메모 삭제 중 예상치 못한 오류가 발생했습니다.', error)
           setMemos(prev =>
             [...prev, existingMemo].sort(
-              (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+              (a, b) =>
+                new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
             )
           )
-        })
+        }
+      })()
     },
     [memos, supabase]
   )
@@ -314,20 +328,19 @@ export const useMemos = () => {
     setSearchQuery('')
     setSelectedCategory('all')
 
-    supabase
-      .from('memos')
-      .delete()
-      .not('id', 'is', null)
-      .then(({ error }) => {
+    ;(async () => {
+      try {
+        const { error } = await supabase.from('memos').delete().not('id', 'is', null)
+
         if (error) {
           console.error('모든 메모 삭제 실패:', error)
           setMemos(previousMemos)
         }
-      })
-      .catch(error => {
+      } catch (error) {
         console.error('모든 메모 삭제 중 오류가 발생했습니다.', error)
         setMemos(previousMemos)
-      })
+      }
+    })()
   }, [memos, supabase])
 
   // 통계 정보
